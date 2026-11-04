@@ -457,7 +457,24 @@ class AccessChecker
         return filled($role) ? (string) $role : null;
     }
 
-    private function resolve(string $feature, ?object $user, bool $write, ?string $action = null): bool
+    /**
+     * La funzione è preclusa solo dal piano della company: con un piano più alto l'utente l'avrebbe.
+     * Serve a mostrare la voce di menu disabilitata invece di nasconderla.
+     */
+    public function lockedByPlan(string $feature, ?object $user = null): bool
+    {
+        $user ??= $this->currentUser();
+
+        if ($user === null || $this->check($feature, null, $user)) {
+            return false;
+        }
+
+        $key = 'locked|'.$feature.'|'.$user->getKey().'|'.$this->plan($user)->value;
+
+        return $this->checks[$key] ??= $this->resolve($feature, $user, false, null, ignorePlan: true);
+    }
+
+    private function resolve(string $feature, ?object $user, bool $write, ?string $action = null, bool $ignorePlan = false): bool
     {
         if ($user === null) {
             return false;
@@ -485,7 +502,7 @@ class AccessChecker
             return true;
         }
 
-        if (! $this->plan($user)->covers($resource->min_plan)) {
+        if (! $ignorePlan && ! $this->plan($user)->covers($resource->min_plan)) {
             return false;
         }
 

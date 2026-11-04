@@ -2,7 +2,10 @@
 
 namespace Unico\Core\Filament\Concerns;
 
+use Filament\Facades\Filament;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
+use Unico\Core\Access\AccessChecker;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -25,7 +28,64 @@ trait HasPlanAccess
             return false;
         }
 
-        return \checkPiano(static::getFeatureKey(), static::class);
+        return \checkPiano(static::getFeatureKey(), static::class) || static::isLockedByPlan();
+    }
+
+    /**
+     * Con il piano che non copre la funzione la voce resta in menu, barrata e senza collegamento.
+     *
+     * @return array<int, NavigationItem>
+     */
+    public static function getNavigationItems(): array
+    {
+        $items = parent::getNavigationItems();
+
+        if (! static::isLockedByPlan()) {
+            return $items;
+        }
+
+        return array_map(
+            fn (NavigationItem $item): NavigationItem => $item
+                // Filament scarta le voci senza indirizzo: "#" la tiene in menu e il click viene annullato.
+                ->url('#')
+                ->badge(null)
+                ->extraAttributes([
+                    'style' => 'opacity:.5;cursor:not-allowed;text-decoration:line-through;',
+                    'title' => 'Non disponibile con il piano attuale',
+                    'aria-disabled' => 'true',
+                    'onclick' => 'event.preventDefault(); event.stopPropagation();',
+                ]),
+            $items,
+        );
+    }
+
+    /**
+     * Filament registra la voce solo se `canAccess()` è vero: con il piano che non copre la funzione la registriamo comunque, disabilitata.
+     */
+    public static function registerNavigationItems(): void
+    {
+        if (! static::isLockedByPlan() || ! static::shouldRegisterNavigation() || filled(static::getCluster())) {
+            parent::registerNavigationItems();
+
+            return;
+        }
+
+        if (method_exists(static::class, 'getParentResourceRegistration') && static::getParentResourceRegistration()) {
+            return;
+        }
+
+        Filament::getCurrentOrDefaultPanel()->navigationItems(static::getNavigationItems());
+    }
+
+    /** La funzione è preclusa dal solo piano della company (non dal ruolo). */
+    protected static function isLockedByPlan(): bool
+    {
+        return app(AccessChecker::class)->lockedByPlan(static::getFeatureKey());
+    }
+
+    public static function canAccess(): bool
+    {
+        return static::hasPlanFeatureAccess();
     }
 
     /**
