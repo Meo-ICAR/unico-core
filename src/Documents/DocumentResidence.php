@@ -81,7 +81,9 @@ class DocumentResidence
             }
         }
 
-        $branch = Branch::query()->where('branchable_type', 'fornitore')->where('branchable_id', $fornitore->getKey())->first();
+        // La sede di residenza è quella nel comune del certificato: un produttore può avere più sedi (es. la sede legale dell'impresa).
+        $branch = Branch::query()->where('branchable_type', 'fornitore')->where('branchable_id', $fornitore->getKey())
+            ->whereRaw('LOWER(city) = ?', [mb_strtolower((string) ($values['city'] ?? ''))])->first();
 
         if ($branch === null) {
             Branch::query()->create([

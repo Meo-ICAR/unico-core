@@ -5,8 +5,11 @@ namespace Unico\Core\Documents;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Throwable;
+use Unico\Core\Models\Branch;
+use Unico\Core\Models\Company;
 use Unico\Core\Models\Document;
 use Unico\Core\Models\Fornitore;
+use Unico\Core\Support\ComuneResolver;
 
 /**
  * Porta i dati letti da un documento (ultima analisi `extraction`) sul documento stesso e, se l'intestatario è un produttore, sul suo record.
@@ -69,9 +72,11 @@ class ExtractionApplier
         if ($subject instanceof Fornitore) {
             $values = match ($kind) {
                 'enasarco' => ['cf' => $this->upper($text('fiscal_code')), 'enasarco' => $this->mandate($text('mandate_kind'))],
-                'visura_impresa' => ['cf' => $this->upper($text('fiscal_code')), 'piva' => $this->digits($text('vat_number')), 'pec' => $this->lower($text('pec'))],
+                'visura_impresa' => ['cf' => $this->upper($text('fiscal_code')), 'piva' => $this->digits($text('vat_number')), 'pec' => $this->lower($text('pec')), 'nomefattura' => $text('business_name')],
                 'contratto_agenzia' => ['cf' => $this->upper($text('fiscal_code')), 'piva' => $this->digits($text('vat_number')), 'stipulated_at' => $this->date($text('contract_date'))],
-                'dichiarazione_onorabilita', 'casellario', 'certificato_residenza' => ['cf' => $this->validTaxCode($text('fiscal_code'))],
+                'dichiarazione_onorabilita' => ['cf' => $this->validTaxCode($text('fiscal_code')), 'natoil' => $this->date($text('birth_date'))],
+                'certificato_residenza' => ['cf' => $this->validTaxCode($text('fiscal_code')), 'citta' => $this->title($text('city')), 'regione' => (new ComuneResolver)->resolve($text('city'), $text('province'))['region']],
+                'casellario' => ['cf' => $this->validTaxCode($text('fiscal_code'))],
                 default => [],
             };
 
@@ -82,6 +87,10 @@ class ExtractionApplier
 
         if ($kind === 'certificato_residenza' && (new DocumentResidence)->apply($document)) {
             $written[] = 'residenza';
+        }
+
+        if ($kind === 'visura_impresa' && $subject instanceof Fornitore && $this->legalSeat($subject, $document->company_id, $text('address'))) {
+            $written[] = 'sede legale';
         }
 
         return $written;
@@ -127,6 +136,38 @@ class ExtractionApplier
             str_contains($haystack, 'PRIVACY') || str_contains($haystack, 'GDPR') => 'PRIVACY',
             default => null,
         };
+    }
+
+    /** Sede legale dell'impresa dalla visura («VIA X 70 80014 GIUGLIANO IN CAMPANIA (NA)») in `branches`, accanto alla sede di residenza. */
+    private function legalSeat(Fornitore $fornitore, ?int $companyId, ?string $address): bool
+    {
+        if ($address === null || ! preg_match('/^(.*?)[,\s]+(\d+[\/\w-]*)\s+(\d{5})\s+(.+?)\s*\((\w{2})\)\s*$/u', trim($address), $m)) {
+            return false;
+        }
+
+        $place = (new ComuneResolver)->resolve($m[4], $m[5]);
+        $values = [
+            'address' => $this->title($m[1]), 'street_number' => $m[2], 'zip_code' => $m[3], 'city' => $this->title($m[4]),
+            'province' => $place['province'] ?? strtoupper($m[5]), 'region' => $place['region'],
+        ];
+
+        $branch = Branch::query()->where('branchable_type', 'fornitore')->where('branchable_id', $fornitore->getKey())->where('name', 'Sede legale')->first();
+
+        if ($branch === null) {
+            Branch::query()->create([
+                'company_id' => $fornitore->company_id ?? $companyId ?? Company::query()->value('id'), 'name' => 'Sede legale',
+                'branchable_type' => 'fornitore', 'branchable_id' => $fornitore->getKey(), 'is_main_office' => false, 'is_active' => true,
+            ] + $values);
+
+            return true;
+        }
+
+        return $this->fill($branch, $values) !== [];
+    }
+
+    private function title(?string $value): ?string
+    {
+        return $value === null ? null : mb_convert_case($value, MB_CASE_TITLE);
     }
 
     private function date(?string $value): ?string
