@@ -118,7 +118,7 @@ TXT;
             ['surname' => 'declarant surname', 'name' => 'declarant first name', 'fiscal_code' => 'declarant tax code', 'birth_date' => 'declarant birth date', 'birth_place' => 'declarant birth place',
                 'residence_city' => 'town of residence as written', 'company' => 'company the declarant works for', 'company_tax_code' => 'tax code or VAT number of the company',
                 'declaration_date' => 'date written near the signature', 'notes' => 'anything unusual, in Italian, one short sentence'],
-            ['signed' => 'true only if a handwritten or digital signature of the declarant is visibly present'],
+            [],
         ],
         'casellario' => [
             'a criminal record certificate (casellario giudiziale) or a certificate of pending charges (carichi pendenti)',
@@ -133,7 +133,7 @@ TXT;
                 'principal' => 'principal company (mandante)', 'principal_tax_code' => 'principal tax code or VAT number', 'contract_kind' => 'type of contract, as printed in the title',
                 'version' => 'form version printed in the footer, empty if none', 'contract_date' => 'date the contract is signed (in data ...), empty if not written', 'residence' => 'residence of the collaborator as written',
                 'pages' => 'number of pages (pagina x di N)', 'notes' => 'anything unusual, in Italian, one short sentence'],
-            ['signed' => 'true only if a handwritten or digital signature of the collaborator is visibly present'],
+            [],
         ],
         'enasarco' => [
             'an Enasarco registration receipt (inEnasarco: registrazione di un contratto di agenzia)',
@@ -222,7 +222,7 @@ TXT;
     {
         // Prima il testo del PDF con strumenti locali (markitdown, pdftotext, OCR) e un modello economico; l'escalation alla visione
         // sul modello principale scatta se non esce testo, la lettura non è leggibile o mancano i dati chiave.
-        // I profili con un campo sì/no (firma presente...) vanno in visione: il testo del PDF non dice se c'è una firma.
+        // I profili con un campo sì/no (es. firma presente) vanno in visione: il testo del PDF non dice se c'è una firma. Quelli dei documenti dei produttori non ne hanno.
         if ($mime === 'application/pdf' && $this->pdfText !== null && (self::PROFILES[$kind][2] ?? []) === [] && ($local = $this->pdfText->extract($bytes)) !== null) {
             try {
                 $fields = $this->readWith($kind, 'text/plain', $bytes, $local['text'], $this->textModel ?: $this->model);
