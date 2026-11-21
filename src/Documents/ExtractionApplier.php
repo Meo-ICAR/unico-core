@@ -56,6 +56,13 @@ class ExtractionApplier
             $written[] = "documento.$key";
         }
 
+        // Il tipo di un attestato segue le ore e l'ente letti (15h OAM, 30h IVASS...), non il nome del file.
+        if ($kind === 'attestato_formazione' && ($type = $this->trainingType($document, $fields)) !== null && $type !== (int) $document->document_type_id) {
+            $document->forceFill(['document_type_id' => $type])->save();
+            $document->unsetRelation('documentType');
+            $written[] = 'documento.document_type_id';
+        }
+
         // Dati del produttore.
         $subject = $document->documentable;
 
@@ -90,6 +97,23 @@ class ExtractionApplier
         }
 
         return array_keys($empty);
+    }
+
+    /** Il tipo documento «Formazione Nh ...» che corrisponde alle ore e all'ente letti; null se non ce n'è uno solo. */
+    private function trainingType(Document $document, array $fields): ?int
+    {
+        $hours = $this->number(trim((string) ($fields['hours'] ?? '')) ?: null);
+        $body = $this->trainingBody($document, $fields);
+
+        if ($hours === null) {
+            return null;
+        }
+
+        $candidates = \Unico\Core\Models\DocumentType::query()->where('ai_kind', 'attestato_formazione')->get()
+            ->filter(fn ($type): bool => preg_match('/\b'.$hours.'\s*h\b/i', (string) $type->name) === 1)
+            ->filter(fn ($type): bool => $body === null || str_contains(mb_strtoupper((string) $type->name), $body));
+
+        return $candidates->count() === 1 ? (int) $candidates->first()->getKey() : null;
     }
 
     /** `documents.training_organization` è un elenco chiuso (interna, OAM, IVASS, PRIVACY): si ricava dal tipo documento e dal testo letto. */
