@@ -86,3 +86,7 @@ firma elettronica `Signature\*` (Yousign + fake, webhook, `signature:sync`/`sign
 
 ## Commit
 I messaggi finiscono con le righe di attribuzione richieste dall'ambiente in uso.
+
+## Lettura dei documenti: markitdown prima di Anthropic
+
+Per leggere il contenuto di un documento (Word, Excel, PowerPoint, OpenDocument, HTML, RTF, EPUB, e anche PDF quando serve solo il testo) usa `markitdown` (`/usr/local/bin/markitdown <file>`, stampa Markdown) invece di parsarlo a mano. Nel codice che manda documenti all'API Anthropic, i formati che l'API non legge in modo nativo si convertono prima con `Unico\Core\Documents\MarkitdownConverter` (unico-core) e si manda il testo; Le immagini restano in visione (firme, timbri e scansioni non si leggono dal solo testo). I PDF si leggono a gradini (`AnthropicDocumentReader::read`, `PdfTextExtractor`): markitdown, poi `pdftotext`, poi OCR (`tesseract`), con un modello economico sul testo (`UNICO_CORE_AI_TEXT_MODEL`, default `claude-haiku-5-5`); se non esce testo, la lettura non è leggibile o mancano i dati chiave si passa alla visione sul modello principale (`UNICO_CORE_AI_MODEL`). Binario e limiti: `unico-core.documents.markitdown.*` (`MARKITDOWN_BINARY`, `MARKITDOWN_TIMEOUT`, `MARKITDOWN_MAX_CHARS`); PDF locali: `unico-core.documents.pdf_local.*` (`UNICO_CORE_PDF_LOCAL`, `_OCR`, `_MIN_CHARS`, `_OCR_PAGES`).

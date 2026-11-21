@@ -98,6 +98,14 @@ TXT;
                 'employees' => 'number of employees', 'sector' => 'business sector', 'issue_date' => 'date of the certificate', 'notes' => 'anything unusual or left blank on purpose, in Italian, one short sentence'],
             ['signed' => 'true only if a signature or the stamp of the employer is visibly present in the signature area'],
         ],
+        'certificato_residenza' => [
+            'a residence certificate (certificato di residenza, e.g. issued by ANPR or a municipality)',
+            ['surname' => 'holder surname', 'name' => 'holder first name', 'fiscal_code' => 'holder tax code',
+                'street' => 'street and house number of the registered address (e.g. VIA TORREBIANCA N. 27 -> VIA TORREBIANCA 27)', 'city' => 'municipality (comune) of residence',
+                'province' => 'province of the municipality, two letters', 'zip' => 'postal code (CAP), empty if not printed',
+                'issue_date' => 'date of the certificate', 'notes' => 'anything unusual, in Italian, one short sentence'],
+            [],
+        ],
         'finanziamento' => [
             'a financing contract, an application or its European standard information sheet (SECCI) for a consumer loan or salary assignment',
             ['surname' => 'borrower surname', 'name' => 'borrower first name', 'fiscal_code' => 'borrower tax code',
@@ -145,7 +153,7 @@ TXT;
     /** @var Closure(array): array */
     private Closure $transport;
 
-    public function __construct(private string $apiKey, private string $model, ?Closure $transport = null)
+    public function __construct(private string $apiKey, private string $model, ?Closure $transport = null, private ?string $textModel = null, private ?PdfTextExtractor $pdfText = null)
     {
         $this->transport = $transport ?? fn (array $payload): array => $this->post($payload);
     }
@@ -162,12 +170,51 @@ TXT;
 
     public function read(string $kind, string $mime, string $bytes): ?array
     {
+        // Prima il testo del PDF con strumenti locali (markitdown, pdftotext, OCR) e un modello economico; l'escalation alla visione
+        // sul modello principale scatta se non esce testo, la lettura non è leggibile o mancano i dati chiave.
+        if ($mime === 'application/pdf' && $this->pdfText !== null && ($local = $this->pdfText->extract($bytes)) !== null) {
+            try {
+                $fields = $this->readWith($kind, 'text/plain', $bytes, $local['text'], $this->textModel ?: $this->model);
+            } catch (\Throwable) {
+                $fields = null;
+            }
+
+            if ($this->complete($kind, $fields)) {
+                $fields['_source'] = $local['method'];
+
+                return $fields;
+            }
+        }
+
+        return $this->readWith($kind, $mime, $bytes);
+    }
+
+    /** @param array<string,mixed>|null $fields */
+    private function complete(string $kind, ?array $fields): bool
+    {
+        if ($fields === null || ! ($fields['legible'] ?? false)) {
+            return false;
+        }
+
+        if (isset(self::PROFILES[$kind])) {
+            // Nei profili `surname`, `name` e `fiscal_code` sono della persona intestataria: se mancano tutti la lettura non vale.
+            return array_filter([$fields['surname'] ?? null, $fields['name'] ?? null, $fields['fiscal_code'] ?? null], fn ($v) => trim((string) $v) !== '') !== [];
+        }
+
+        return true;
+    }
+
+    /** @return array<string,mixed>|null */
+    private function readWith(string $kind, string $mime, string $bytes, ?string $text = null, ?string $model = null): ?array
+    {
         $fields = $this->ask(
             $kind === 'questionario_kyc' ? self::SYSTEM_KYC : (isset(self::PROFILES[$kind]) ? self::SYSTEM_PROFILE : self::SYSTEM_READ),
             $mime,
             $bytes,
             "L'utente dice che questo file è un ".(isset(self::PROFILES[$kind]) ? self::PROFILES[$kind][0] : (self::LABELS[$kind] ?? $kind)).'. Estrai i dati.',
             $kind === 'questionario_kyc' ? $this->kycSchema() : (isset(self::PROFILES[$kind]) ? $this->profileSchema($kind) : $this->readSchema()),
+            $text,
+            $model,
         );
 
         return is_array($fields) && array_key_exists('legible', $fields) ? $fields : null;
@@ -246,24 +293,36 @@ TXT;
     }
 
     /** @return array<string,mixed>|null */
-    private function ask(string $system, string $mime, string $bytes, string $prompt, array $schema): ?array
+    private function ask(string $system, string $mime, string $bytes, string $prompt, array $schema, ?string $text = null, ?string $model = null): ?array
     {
         $this->usage = null;
+        $model ??= $this->model;
 
-        if (! in_array($mime, self::MIME, true)) {
-            return null;
+        if ($text !== null) {
+            $block = ['type' => 'text', 'text' => "Testo estratto dal documento (PDF, lettura locale):\n\n".$text];
+        } elseif (in_array($mime, self::MIME, true)) {
+            $source = ['type' => 'base64', 'media_type' => $mime, 'data' => base64_encode($bytes)];
+            $block = ['type' => $mime === 'application/pdf' ? 'document' : 'image', 'source' => $source];
+        } else {
+            // Word, Excel, PowerPoint...: l'API non li legge, si converte in Markdown con markitdown e si manda il testo.
+            $name = MarkitdownConverter::nameForMime($mime);
+            $markdown = $name === null ? null : MarkitdownConverter::make()->toMarkdown($bytes, $name);
+
+            if ($markdown === null) {
+                return null;
+            }
+
+            $block = ['type' => 'text', 'text' => "Contenuto del documento (convertito in Markdown):\n\n".$markdown];
         }
 
-        $source = ['type' => 'base64', 'media_type' => $mime, 'data' => base64_encode($bytes)];
-
         $response = ($this->transport)([
-            'model' => $this->model,
+            'model' => $model,
             'max_tokens' => 4000,
             'system' => $system,
             'messages' => [[
                 'role' => 'user',
                 'content' => [
-                    ['type' => $mime === 'application/pdf' ? 'document' : 'image', 'source' => $source],
+                    $block,
                     ['type' => 'text', 'text' => $prompt],
                 ],
             ]],
@@ -273,7 +332,7 @@ TXT;
         // Il consumo c'è anche se la risposta poi non è utilizzabile.
         if (isset($response['usage'])) {
             $this->usage = [
-                'model' => $this->model,
+                'model' => $model,
                 'input_tokens' => (int) ($response['usage']['input_tokens'] ?? 0),
                 'output_tokens' => (int) ($response['usage']['output_tokens'] ?? 0),
             ];

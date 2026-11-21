@@ -112,6 +112,21 @@ return [
         'oam_semester_filter' => env('UNICO_CORE_DOCUMENTS_OAM_SEMESTER_FILTER', false),
         'task_model' => env('UNICO_CORE_DOCUMENTS_TASK_MODEL'),
         'export_class' => env('UNICO_CORE_DOCUMENTS_EXPORT_CLASS'),
+        // Conversione in Markdown dei documenti Office/HTML prima di mandarli all'AI.
+        // Lettura locale dei PDF prima dell'AI in visione: markitdown, pdftotext, OCR (tesseract).
+        'pdf_local' => [
+            'enabled' => env('UNICO_CORE_PDF_LOCAL', true),
+            'min_chars' => (int) env('UNICO_CORE_PDF_MIN_CHARS', 200),
+            'ocr' => env('UNICO_CORE_PDF_OCR', true),
+            'ocr_lang' => env('UNICO_CORE_PDF_OCR_LANG', 'ita+eng'),
+            'ocr_pages' => (int) env('UNICO_CORE_PDF_OCR_PAGES', 6),
+            'timeout' => (int) env('UNICO_CORE_PDF_TIMEOUT', 90),
+        ],
+        'markitdown' => [
+            'binary' => env('MARKITDOWN_BINARY', '/usr/local/bin/markitdown'),
+            'timeout' => (int) env('MARKITDOWN_TIMEOUT', 60),
+            'max_chars' => (int) env('MARKITDOWN_MAX_CHARS', 60000),
+        ],
     ],
 
     /*
@@ -289,6 +304,8 @@ return [
         'ai' => [
             'api_key' => env('ANTHROPIC_API_KEY'),
             'model' => env('UNICO_CORE_AI_MODEL', 'claude-sonnet-5-5'),
+            // Modello più economico per il testo già estratto dai PDF (markitdown/pdftotext/OCR); la visione resta sul modello principale.
+            'text_model' => env('UNICO_CORE_AI_TEXT_MODEL', 'claude-haiku-5-5'),
             'price_input' => env('UNICO_CORE_AI_PRICE_INPUT'),
             'price_output' => env('UNICO_CORE_AI_PRICE_OUTPUT'),
         ],

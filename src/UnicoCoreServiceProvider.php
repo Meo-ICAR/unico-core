@@ -27,6 +27,7 @@ use Unico\Core\Console\SharePointRetryCommand;
 use Unico\Core\Console\SignatureCheckCommand;
 use Unico\Core\Console\SignatureSyncCommand;
 use Unico\Core\Documents\AnthropicDocumentReader;
+use Unico\Core\Documents\PdfTextExtractor;
 use Unico\Core\Documents\Api\CadastreFetcher;
 use Unico\Core\Documents\Api\CompanyDataFetcher;
 use Unico\Core\Documents\Api\CreditScoreFetcher;
@@ -104,7 +105,7 @@ class UnicoCoreServiceProvider extends ServiceProvider
         $this->app->bindIf(DocumentReader::class, function () {
             $key = (string) config('unico-core.documents.ai.api_key');
 
-            return $key === '' ? new NullDocumentReader : new AnthropicDocumentReader($key, (string) config('unico-core.documents.ai.model'));
+            return $key === '' ? new NullDocumentReader : new AnthropicDocumentReader($key, (string) config('unico-core.documents.ai.model'), null, (string) config('unico-core.documents.ai.text_model'), config('unico-core.documents.pdf_local.enabled', true) ? PdfTextExtractor::make() : null);
         });
         $this->app->bind(ZipExporter::class, fn () => new ZipExporter(GoogleDriveFactory::make(readOnly: true)));
     }
