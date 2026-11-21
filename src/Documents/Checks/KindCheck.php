@@ -19,6 +19,14 @@ class KindCheck implements DocumentCheck
         'certificato_stipendio' => 'certificato di stipendio',
         'finanziamento' => 'contratto di finanziamento',
         'questionario_kyc' => 'questionario di adeguata verifica',
+        'certificato_residenza' => 'certificato di residenza',
+        'attestato_formazione' => 'attestato di formazione',
+        'dichiarazione_onorabilita' => 'dichiarazione sostitutiva di onorabilità',
+        'casellario' => 'casellario giudiziale o carichi pendenti',
+        'contratto_agenzia' => 'contratto di agenzia',
+        'enasarco' => 'ricevuta Enasarco',
+        'visura_impresa' => 'visura o Basic Note dell\'impresa',
+        'titolo_studio' => 'titolo di studio',
         'altro' => 'altro tipo di documento',
     ];
 

@@ -106,6 +106,56 @@ TXT;
                 'issue_date' => 'date of the certificate', 'notes' => 'anything unusual, in Italian, one short sentence'],
             [],
         ],
+        'attestato_formazione' => [
+            'a training certificate (attestato di formazione / aggiornamento professionale: OAM, IVASS, 15h/30h/60h courses)',
+            ['surname' => 'participant surname', 'name' => 'participant first name', 'fiscal_code' => 'participant tax code',
+                'course' => 'course title', 'hours' => 'number of hours', 'organization' => 'training organization / issuer', 'course_date' => 'course date or period, as printed',
+                'issue_date' => 'date of the certificate', 'certificate_number' => 'certificate or protocol number, empty if none', 'notes' => 'anything unusual, in Italian, one short sentence'],
+            [],
+        ],
+        'dichiarazione_onorabilita' => [
+            'a substitute declaration of honourability requirements (dichiarazione sostitutiva ai sensi degli artt. 46-47 DPR 445/2000) of a collaborator',
+            ['surname' => 'declarant surname', 'name' => 'declarant first name', 'fiscal_code' => 'declarant tax code', 'birth_date' => 'declarant birth date', 'birth_place' => 'declarant birth place',
+                'residence_city' => 'town of residence as written', 'company' => 'company the declarant works for', 'company_tax_code' => 'tax code or VAT number of the company',
+                'declaration_date' => 'date written near the signature', 'notes' => 'anything unusual, in Italian, one short sentence'],
+            ['signed' => 'true only if a handwritten or digital signature of the declarant is visibly present'],
+        ],
+        'casellario' => [
+            'a criminal record certificate (casellario giudiziale) or a certificate of pending charges (carichi pendenti)',
+            ['surname' => 'person surname', 'name' => 'person first name', 'fiscal_code' => 'person tax code, empty if not printed',
+                'certificate_kind' => 'casellario_giudiziale or carichi_pendenti', 'result' => 'outcome as printed (e.g. NON RISULTANO CARICHI PENDENTI / NULLA)', 'has_entries' => 'empty string if none, else the entries as printed',
+                'issuer' => 'issuing office (e.g. Procura della Repubblica ...)', 'issue_date' => 'date of the certificate', 'protocol' => 'protocol number, empty if none', 'notes' => 'anything unusual, in Italian, one short sentence'],
+            [],
+        ],
+        'contratto_agenzia' => [
+            'an agency or collaboration contract between a credit intermediary and an agent/collaborator',
+            ['surname' => 'collaborator surname', 'name' => 'collaborator first name', 'fiscal_code' => 'collaborator tax code', 'vat_number' => 'collaborator VAT number',
+                'principal' => 'principal company (mandante)', 'principal_tax_code' => 'principal tax code or VAT number', 'contract_kind' => 'type of contract, as printed in the title',
+                'version' => 'form version printed in the footer, empty if none', 'contract_date' => 'date the contract is signed (in data ...), empty if not written', 'residence' => 'residence of the collaborator as written',
+                'pages' => 'number of pages (pagina x di N)', 'notes' => 'anything unusual, in Italian, one short sentence'],
+            ['signed' => 'true only if a handwritten or digital signature of the collaborator is visibly present'],
+        ],
+        'enasarco' => [
+            'an Enasarco registration receipt (inEnasarco: registrazione di un contratto di agenzia)',
+            ['surname' => 'agent surname', 'name' => 'agent first name', 'fiscal_code' => 'agent tax code (cod. fisc. mandatario)', 'principal' => 'principal company (mandante)',
+                'principal_tax_code' => 'principal tax code', 'mandate_kind' => 'PLURI or MONO as printed in the operation name', 'start_date' => 'contract start date',
+                'mandate_id' => 'identificativo mandato', 'protocol' => 'protocol (protocollo)', 'operation_date' => 'date of the operation', 'notes' => 'anything unusual, in Italian, one short sentence'],
+            [],
+        ],
+        'visura_impresa' => [
+            'a company report (visura camerale, Basic Note Cerved, VAT certificate) about a business',
+            ['surname' => 'sole proprietor surname, empty for a company', 'name' => 'sole proprietor first name, empty for a company', 'fiscal_code' => 'tax code of the business or the proprietor',
+                'business_name' => 'denominazione', 'vat_number' => 'VAT number', 'legal_form' => 'legal form', 'status' => 'status (attiva, cessata...)', 'ateco' => 'ATECO code and description',
+                'rea' => 'REA number', 'pec' => 'certified e-mail', 'address' => 'registered office address with city and province', 'founded_date' => 'incorporation date',
+                'report_date' => 'date of the document', 'negative_events' => 'negative events as stated (e.g. Assenti), empty if not shown', 'notes' => 'anything unusual, in Italian, one short sentence'],
+            [],
+        ],
+        'titolo_studio' => [
+            'a school or university qualification (diploma, laurea) or a certificate of it',
+            ['surname' => 'holder surname', 'name' => 'holder first name', 'fiscal_code' => 'holder tax code, empty if not printed', 'qualification' => 'qualification title',
+                'institution' => 'school or university', 'grade' => 'grade or mark, as printed', 'date' => 'date of the qualification', 'notes' => 'anything unusual, in Italian, one short sentence'],
+            [],
+        ],
         'finanziamento' => [
             'a financing contract, an application or its European standard information sheet (SECCI) for a consumer loan or salary assignment',
             ['surname' => 'borrower surname', 'name' => 'borrower first name', 'fiscal_code' => 'borrower tax code',
@@ -172,7 +222,8 @@ TXT;
     {
         // Prima il testo del PDF con strumenti locali (markitdown, pdftotext, OCR) e un modello economico; l'escalation alla visione
         // sul modello principale scatta se non esce testo, la lettura non è leggibile o mancano i dati chiave.
-        if ($mime === 'application/pdf' && $this->pdfText !== null && ($local = $this->pdfText->extract($bytes)) !== null) {
+        // I profili con un campo sì/no (firma presente...) vanno in visione: il testo del PDF non dice se c'è una firma.
+        if ($mime === 'application/pdf' && $this->pdfText !== null && (self::PROFILES[$kind][2] ?? []) === [] && ($local = $this->pdfText->extract($bytes)) !== null) {
             try {
                 $fields = $this->readWith($kind, 'text/plain', $bytes, $local['text'], $this->textModel ?: $this->model);
             } catch (\Throwable) {

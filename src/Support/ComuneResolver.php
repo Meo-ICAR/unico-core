@@ -7,8 +7,8 @@ use Throwable;
 
 /**
  * Provincia (nome e sigla) e regione di un comune, per completare gli indirizzi letti dai documenti.
- * Fonti, in ordine: tabella ISTAT `comunes` (database `unicodb`, `unico-core.comuni.istat_table`), `comuni` del core (sigla) e, per la sigla,
- * l'elenco delle province italiane (nome e regione). Mai inventare: se il comune non c'è, restano vuoti i campi che non si conoscono.
+ * Fonti: tabella `comuni` (connessione unicodb = database core: nome, sigla della provincia, codice catastale; `unico-core.comuni.table`) per la sigla e,
+ * da questa, l'elenco delle province italiane (nome e regione). Mai inventare: se il comune non c'è, restano vuoti i campi che non si conoscono.
  */
 class ComuneResolver
 {
@@ -51,16 +51,6 @@ class ComuneResolver
         $province = $region = null;
 
         if ($city !== '') {
-            // Tabella ISTAT (unicodb.comunes): nome della provincia e regione ufficiali.
-            $istat = $this->istat($city, $sigla);
-
-            if ($istat !== null) {
-                $sigla ??= $istat->sigla_automobilistica ?: null;
-                $province = $istat->denominazione_unita_territoriale ?: null;
-                $region = $istat->denominazione_regione ?: null;
-            }
-
-            // Comuni del core: la sigla della provincia.
             $sigla ??= $this->core($city);
         }
 
@@ -72,28 +62,10 @@ class ComuneResolver
         return ['sigla' => $sigla, 'province' => $province, 'region' => $region];
     }
 
-    private function istat(string $city, ?string $sigla): ?object
-    {
-        try {
-            $query = DB::connection(config('unico-core.connection'))
-                ->table((string) config('unico-core.comuni.istat_table', 'unicodb.comunes'))
-                ->where('denominazione_italiano', $city)->orWhere('denominazione', $city);
-
-            if ($sigla !== null) {
-                $query = DB::connection(config('unico-core.connection'))->table((string) config('unico-core.comuni.istat_table', 'unicodb.comunes'))
-                    ->where(fn ($q) => $q->where('denominazione_italiano', $city)->orWhere('denominazione', $city))->where('sigla_automobilistica', $sigla);
-            }
-
-            return $query->first();
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
     private function core(string $city): ?string
     {
         try {
-            $rows = DB::connection(config('unico-core.connection'))->table('comuni')->where('name', $city)->pluck('province')->unique();
+            $rows = DB::connection(config('unico-core.connection'))->table((string) config('unico-core.comuni.table', 'comuni'))->where('name', $city)->pluck('province')->unique();
 
             return $rows->count() === 1 ? (string) $rows->first() : null;
         } catch (Throwable) {
