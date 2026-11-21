@@ -7,6 +7,7 @@ use Unico\Core\Models\Client;
 use Unico\Core\Models\Company;
 use Unico\Core\Models\Document;
 use Unico\Core\Models\Fornitore;
+use Unico\Core\Support\ComuneResolver;
 
 /**
  * Porta la residenza letta dal certificato di residenza (`ai_kind` = certificato_residenza) dove va a seconda di chi è l'intestatario:
@@ -34,11 +35,12 @@ class DocumentResidence
 
         $text = fn (string $key): ?string => ($value = trim((string) ($fields[$key] ?? ''))) === '' ? null : mb_strtoupper($value);
         [$street, $number] = $this->split($text('street'));
+        $place = (new ComuneResolver)->resolve($text('city'), $text('province'));
         $subject = $document->documentable;
 
         if ($subject instanceof Fornitore) {
             $this->branch($subject, $document->company_id, array_filter([
-                'address' => $street, 'street_number' => $number, 'city' => $text('city'), 'province' => $text('province'), 'zip_code' => $text('zip'),
+                'address' => $street, 'street_number' => $number, 'city' => $text('city'), 'province' => $place['province'] ?? $text('province'), 'region' => $place['region'], 'zip_code' => $text('zip'),
             ], fn (?string $v): bool => $v !== null));
 
             return true;
@@ -70,6 +72,13 @@ class DocumentResidence
     {
         if ($values === []) {
             return;
+        }
+
+        // Nelle sedi esistenti via e città sono in maiuscole/minuscole («Via Diocleziano», «Napoli»), non in stampatello.
+        foreach (['address', 'city'] as $key) {
+            if (isset($values[$key])) {
+                $values[$key] = mb_convert_case($values[$key], MB_CASE_TITLE);
+            }
         }
 
         $branch = Branch::query()->where('branchable_type', 'fornitore')->where('branchable_id', $fornitore->getKey())->first();

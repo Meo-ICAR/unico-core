@@ -25,6 +25,8 @@ return [
     */
 
     'connection' => env('UNICO_CORE_DB_CONNECTION', 'core'),
+    // Anagrafica ISTAT dei comuni (nome provincia e regione), in un altro database dello stesso server.
+    'comuni' => ['istat_table' => env('UNICO_CORE_COMUNI_TABLE', 'unicodb.comunes')],
 
     /*
     |--------------------------------------------------------------------------
