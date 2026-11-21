@@ -42,7 +42,7 @@ class ExtractionApplier
             'emitted_at' => ($date = $this->date($text(self::ISSUE_DATE[$kind] ?? ''))) === null ? null : $date,
             'docnumber' => $text(self::NUMBER[$kind] ?? ''),
             'training_hours' => $kind === 'attestato_formazione' ? $this->number($text('hours')) : null,
-            'training_organization' => $kind === 'attestato_formazione' ? $text('organization') : null,
+            'training_organization' => $kind === 'attestato_formazione' ? $this->trainingBody($document, $fields) : null,
         ], fn (mixed $v): bool => $v !== null);
 
         // Per i file importati da SharePoint `emitted_at` è la data di modifica del file: la data scritta sul documento è più giusta e la sostituisce.
@@ -90,6 +90,19 @@ class ExtractionApplier
         }
 
         return array_keys($empty);
+    }
+
+    /** `documents.training_organization` è un elenco chiuso (interna, OAM, IVASS, PRIVACY): si ricava dal tipo documento e dal testo letto. */
+    private function trainingBody(Document $document, array $fields): ?string
+    {
+        $haystack = mb_strtoupper(($document->documentType?->name ?? '').' '.($fields['course'] ?? '').' '.($fields['organization'] ?? ''));
+
+        return match (true) {
+            str_contains($haystack, 'IVASS') => 'IVASS',
+            str_contains($haystack, 'OAM') => 'OAM',
+            str_contains($haystack, 'PRIVACY') || str_contains($haystack, 'GDPR') => 'PRIVACY',
+            default => null,
+        };
     }
 
     private function date(?string $value): ?string
