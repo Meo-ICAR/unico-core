@@ -222,9 +222,20 @@ TXT;
         return $this->calls;
     }
 
+    /** Consumo dell'ultima lettura, somma di tutte le sue chiamate (es. Haiku sul testo e poi Sonnet in visione): modelli, token e costo. */
     public function lastUsage(): ?array
     {
-        return $this->usage;
+        if ($this->calls === []) {
+            return $this->usage;
+        }
+
+        return [
+            'model' => implode('+', array_values(array_unique(array_column($this->calls, 'model')))),
+            'input_tokens' => array_sum(array_column($this->calls, 'input_tokens')),
+            'output_tokens' => array_sum(array_column($this->calls, 'output_tokens')),
+            'cost' => AiCost::forCalls($this->calls),
+            'calls' => $this->calls,
+        ];
     }
 
     public function read(string $kind, string $mime, string $bytes): ?array
@@ -284,6 +295,8 @@ TXT;
 
     public function classify(Collection $candidates, string $mime, string $bytes): ?array
     {
+        $this->calls = [];
+
         $list = $candidates->map(fn ($t) => sprintf('- type_id %d: "%s" — %s', $t->id, $t->name, $t->ai_pattern ?: 'nessuna descrizione'))->implode("\n");
 
         $answer = $this->ask(
@@ -316,6 +329,8 @@ TXT;
 
     public function segments(string $pdfBytes, int $pages): ?array
     {
+        $this->calls = [];
+
         $answer = $this->ask(
             self::SYSTEM_SEGMENT,
             'application/pdf',

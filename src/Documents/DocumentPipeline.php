@@ -284,7 +284,7 @@ class DocumentPipeline
                 'ai_model' => $usage['model'],
                 'ai_input_tokens' => $usage['input_tokens'],
                 'ai_output_tokens' => $usage['output_tokens'],
-                'ai_cost' => AiCost::usd($usage['input_tokens'], $usage['output_tokens']),
+                'ai_cost' => $usage['cost'] ?? AiCost::usd($usage['input_tokens'], $usage['output_tokens'], $usage['model']),
             ];
         }
 

@@ -308,6 +308,12 @@ return [
             'model' => env('UNICO_CORE_AI_MODEL', 'claude-sonnet-5-5'),
             // Modello più economico per il testo già estratto dai PDF (markitdown/pdftotext/OCR); la visione resta sul modello principale.
             'text_model' => env('UNICO_CORE_AI_TEXT_MODEL', 'claude-haiku-5-5'),
+            // Prezzi in dollari per milione di token [input, output] per modello (token a prezzo base, fino a 100K di prompt).
+            'prices' => [
+                'claude-haiku-5-5' => [0.10, 0.50],
+                'claude-sonnet-5-5' => [2.00, 10.00],
+                'claude-opus-5-5' => [4.00, 20.00],
+            ],
             'price_input' => env('UNICO_CORE_AI_PRICE_INPUT'),
             'price_output' => env('UNICO_CORE_AI_PRICE_OUTPUT'),
         ],
