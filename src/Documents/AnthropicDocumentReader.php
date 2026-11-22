@@ -200,6 +200,9 @@ TXT;
 
     private ?array $usage = null;
 
+    /** @var list<array{model: string, input_tokens: int, output_tokens: int}> chiamate dell'ultima lettura (la lettura a gradini ne può fare più d'una) */
+    private array $calls = [];
+
     /** @var Closure(array): array */
     private Closure $transport;
 
@@ -213,6 +216,12 @@ TXT;
         return $this->apiKey !== '';
     }
 
+    /** @return list<array{model: string, input_tokens: int, output_tokens: int}> */
+    public function lastCalls(): array
+    {
+        return $this->calls;
+    }
+
     public function lastUsage(): ?array
     {
         return $this->usage;
@@ -220,6 +229,8 @@ TXT;
 
     public function read(string $kind, string $mime, string $bytes): ?array
     {
+        $this->calls = [];
+
         // Prima il testo del PDF con strumenti locali (markitdown, pdftotext, OCR) e un modello economico; l'escalation alla visione
         // sul modello principale scatta se non esce testo, la lettura non è leggibile o mancano i dati chiave.
         // I profili con un campo sì/no (es. firma presente) vanno in visione: il testo del PDF non dice se c'è una firma. Quelli dei documenti dei produttori non ne hanno.
@@ -387,6 +398,7 @@ TXT;
                 'input_tokens' => (int) ($response['usage']['input_tokens'] ?? 0),
                 'output_tokens' => (int) ($response['usage']['output_tokens'] ?? 0),
             ];
+            $this->calls[] = $this->usage;
         }
 
         if (($response['stop_reason'] ?? null) === 'refusal') {
