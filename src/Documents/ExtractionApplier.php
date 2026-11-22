@@ -27,14 +27,23 @@ class ExtractionApplier
     /** profilo => campo della lettura con il numero/protocollo del documento */
     private const NUMBER = ['attestato_formazione' => 'certificate_number', 'casellario' => 'protocol', 'enasarco' => 'protocol', 'visura_impresa' => 'rea'];
 
+    /** Motivo per cui l'ultima lettura non è stata applicata (il documento sembra di un'altra persona), altrimenti null. */
+    public ?string $conflict = null;
+
     /** @return list<string> campi compilati, nel formato «documento.campo» o «fornitore.campo» */
     public function apply(Document $document): array
     {
+        $this->conflict = null;
         $document->loadMissing('documentType');
         $kind = $document->documentType?->ai_kind;
         $fields = $kind === null ? null : $document->analyses()->where('kind', 'extraction')->latest('id')->first()?->result['fields'] ?? null;
 
         if (! is_array($fields)) {
+            return [];
+        }
+
+        // Il documento deve essere della persona a cui è collegato: se il CF o il cognome letti non corrispondono non si scrive niente.
+        if (($this->conflict = $this->conflictWith($document->documentable, $fields)) !== null) {
             return [];
         }
 
@@ -125,6 +134,79 @@ class ExtractionApplier
             ->filter(fn ($type): bool => $body === null || str_contains(mb_strtoupper((string) $type->name), $body));
 
         return $candidates->count() === 1 ? (int) $candidates->first()->getKey() : null;
+    }
+
+    /**
+     * Confronta ciò che si legge sul documento con il soggetto a cui è collegato (fornitore o cliente): prima il codice fiscale o la
+     * partita IVA, se completi e se il soggetto li ha; altrimenti il cognome. Senza dati da confrontare non c'è conflitto.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    private function conflictWith(?Model $subject, array $fields): ?string
+    {
+        if (! $subject instanceof Fornitore && ! $subject instanceof \Unico\Core\Models\Client) {
+            return null;
+        }
+
+        $read = $this->upper((string) ($fields['fiscal_code'] ?? ''));
+        $cf = $this->upper((string) ($subject->cf ?? $subject->tax_code ?? ''));
+        $vat = (string) preg_replace('/\D/', '', (string) ($subject->piva ?? $subject->vat_number ?? ''));
+
+        if ($read !== null && preg_match('/^[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]$/', $read) === 1 && $cf !== null && preg_match('/^[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]$/', $cf) === 1) {
+            // Fino a due caratteri diversi è una lettura imprecisa (scrittura a mano, scansione), non un'altra persona.
+            return $this->distance($read, $cf) <= 2 ? null : "Il codice fiscale nel documento ($read) è diverso da quello del soggetto ($cf).";
+        }
+
+        if ($read !== null && preg_match('/^\d{11}$/', $read) === 1 && ($vat !== '' || ($cf !== null && preg_match('/^\d{11}$/', $cf) === 1))) {
+            return in_array($read, array_filter([$vat, $cf]), true) ? null : "La partita IVA nel documento ($read) è diversa da quella del soggetto.";
+        }
+
+        $surname = $this->plain((string) ($fields['surname'] ?? ''));
+        $name = $this->plain((string) ($subject->name ?? '').' '.(string) ($subject->first_name ?? ''));
+
+        if ($surname !== '' && $name !== '' && ! $this->surnameMatches($surname, $name)) {
+            return "Il cognome nel documento ({$fields['surname']}) non compare nel nome del soggetto ({$subject->name}).";
+        }
+
+        return null;
+    }
+
+    /** Ogni parola del cognome letto compare (anche con un paio di caratteri letti male) tra le parole del nome del soggetto, in qualunque ordine. */
+    private function surnameMatches(string $surname, string $name): bool
+    {
+        $words = explode(' ', $name);
+
+        foreach (explode(' ', $surname) as $token) {
+            if (strlen($token) < 3) {
+                continue;
+            }
+
+            $tolerance = max(1, intdiv(strlen($token), 4));
+
+            if (! array_filter($words, fn (string $w): bool => levenshtein($token, $w) <= $tolerance)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Caratteri diversi tra due stringhe: se la lunghezza non coincide, le diverse sono tante. */
+    private function distance(string $a, string $b): int
+    {
+        if (strlen($a) !== strlen($b)) {
+            return max(strlen($a), strlen($b));
+        }
+
+        return count(array_filter(array_map(fn ($x, $y) => $x !== $y, str_split($a), str_split($b))));
+    }
+
+    /** Maiuscole, senza accenti, apostrofi e punteggiatura: GIOFRE' e Giofrè diventano la stessa cosa. */
+    private function plain(string $value): string
+    {
+        $ascii = strtr(mb_strtoupper($value), ['À' => 'A', 'Á' => 'A', 'Â' => 'A', 'Ä' => 'A', 'È' => 'E', 'É' => 'E', 'Ê' => 'E', 'Ë' => 'E', 'Ì' => 'I', 'Í' => 'I', 'Î' => 'I', 'Ï' => 'I', 'Ò' => 'O', 'Ó' => 'O', 'Ô' => 'O', 'Ö' => 'O', 'Ù' => 'U', 'Ú' => 'U', 'Û' => 'U', 'Ü' => 'U', 'Ç' => 'C', 'Ñ' => 'N']);
+
+        return trim((string) preg_replace('/\s+/', ' ', preg_replace('/[^A-Z ]/', '', strtoupper($ascii)) ?? ''));
     }
 
     /** Descrizione della lettera di campagna: le informazioni lette, una per riga, senza i campi vuoti. */
