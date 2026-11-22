@@ -21,6 +21,7 @@ class ExtractionApplier
     private const ISSUE_DATE = [
         'attestato_formazione' => 'issue_date', 'casellario' => 'issue_date', 'certificato_residenza' => 'issue_date', 'visura_impresa' => 'report_date',
         'dichiarazione_onorabilita' => 'declaration_date', 'enasarco' => 'operation_date', 'contratto_agenzia' => 'contract_date', 'titolo_studio' => 'date',
+        'campagna_lead' => 'letter_date',
     ];
 
     /** profilo => campo della lettura con il numero/protocollo del documento */
@@ -46,6 +47,7 @@ class ExtractionApplier
             'docnumber' => $text(self::NUMBER[$kind] ?? ''),
             'training_hours' => $kind === 'attestato_formazione' ? $this->number($text('hours')) : null,
             'training_organization' => $kind === 'attestato_formazione' ? $this->trainingBody($document, $fields) : null,
+            'description' => $kind === 'campagna_lead' ? $this->leadDescription($fields) : null,
         ], fn (mixed $v): bool => $v !== null);
 
         // Per i file importati da SharePoint `emitted_at` è la data di modifica del file: la data scritta sul documento è più giusta e la sostituisce.
@@ -123,6 +125,24 @@ class ExtractionApplier
             ->filter(fn ($type): bool => $body === null || str_contains(mb_strtoupper((string) $type->name), $body));
 
         return $candidates->count() === 1 ? (int) $candidates->first()->getKey() : null;
+    }
+
+    /** Descrizione della lettera di campagna: le informazioni lette, una per riga, senza i campi vuoti. */
+    private function leadDescription(array $fields): ?string
+    {
+        $labels = [
+            'campaign' => 'Campagna', 'letter_date' => 'Data', 'contract_reference_date' => 'Richiama il contratto del', 'product' => 'Prodotto',
+            'compensation' => 'Compenso', 'volumes' => 'Volumi', 'validity' => 'Validità', 'conditions' => 'Condizioni', 'summary' => 'Sintesi', 'notes' => 'Note',
+        ];
+        $lines = [];
+
+        foreach ($labels as $key => $label) {
+            if (($value = trim((string) ($fields[$key] ?? ''))) !== '') {
+                $lines[] = $label.': '.$value;
+            }
+        }
+
+        return $lines === [] ? null : implode("\n", $lines);
     }
 
     /** `documents.training_organization` è un elenco chiuso (interna, OAM, IVASS, PRIVACY): si ricava dal tipo documento e dal testo letto. */

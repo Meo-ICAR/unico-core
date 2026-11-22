@@ -156,6 +156,16 @@ TXT;
                 'institution' => 'school or university', 'grade' => 'grade or mark, as printed', 'date' => 'date of the qualification', 'notes' => 'anything unusual, in Italian, one short sentence'],
             [],
         ],
+        'campagna_lead' => [
+            'a letter or agreement about a lead-supply campaign (campagna di fornitura lead) between a credit intermediary and a collaborator, often referring to an earlier collaboration contract',
+            ['surname' => 'collaborator surname', 'name' => 'collaborator first name', 'fiscal_code' => 'collaborator tax code, empty if not printed',
+                'principal' => 'principal company (mandante)', 'campaign' => 'campaign name or code as printed (e.g. CQ - n° 1)', 'letter_date' => 'date of the letter / agreement',
+                'contract_reference_date' => 'date of the collaboration contract the letter refers to, empty if none', 'product' => 'product the leads are for (e.g. cessione del quinto, prestiti)',
+                'compensation' => 'what is paid per lead or per result, as printed with the amount', 'volumes' => 'number or quota of leads, as printed', 'validity' => 'validity period or deadline, as printed',
+                'conditions' => 'main conditions in one or two Italian sentences (exclusivity, quality requirements, payment terms, penalties)', 'summary' => 'what the document says, in two Italian sentences',
+                'notes' => 'anything unusual, in Italian, one short sentence'],
+            [],
+        ],
         'finanziamento' => [
             'a financing contract, an application or its European standard information sheet (SECCI) for a consumer loan or salary assignment',
             ['surname' => 'borrower surname', 'name' => 'borrower first name', 'fiscal_code' => 'borrower tax code',

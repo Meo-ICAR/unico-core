@@ -27,6 +27,7 @@ class KindCheck implements DocumentCheck
         'enasarco' => 'ricevuta Enasarco',
         'visura_impresa' => 'visura o Basic Note dell\'impresa',
         'titolo_studio' => 'titolo di studio',
+        'campagna_lead' => 'lettera di campagna di fornitura lead',
         'altro' => 'altro tipo di documento',
     ];
 
