@@ -85,7 +85,7 @@ class ExtractionApplier
                 'enasarco' => ['cf' => $this->upper($text('fiscal_code')), 'enasarco' => $this->mandate($text('mandate_kind'))],
                 'visura_impresa' => ['cf' => $this->upper($text('fiscal_code')), 'piva' => $this->digits($text('vat_number')), 'pec' => $this->lower($text('pec')), 'nomefattura' => $text('business_name')],
                 'contratto_agenzia' => ['cf' => $this->upper($text('fiscal_code')), 'piva' => $this->digits($text('vat_number')), 'stipulated_at' => $this->date($text('contract_date'))],
-                'dichiarazione_onorabilita' => ['cf' => $this->validTaxCode($text('fiscal_code')), 'natoil' => $this->date($text('birth_date'))],
+                'dichiarazione_onorabilita' => ['cf' => $this->validTaxCode($text('fiscal_code')), 'natoil' => $this->birthDate($subject, $this->date($text('birth_date')))],
                 'certificato_residenza' => ['cf' => $this->validTaxCode($text('fiscal_code')), 'citta' => $this->title($text('city')), 'regione' => (new ComuneResolver)->resolve($text('city'), $text('province'))['region']],
                 'casellario' => ['cf' => $this->validTaxCode($text('fiscal_code'))],
                 default => [],
@@ -305,6 +305,24 @@ class ExtractionApplier
     private function lower(?string $value): ?string
     {
         return $value === null ? null : strtolower($value);
+    }
+
+    /** Data di nascita: se il soggetto ha un codice fiscale valido vale quella che il codice contiene (la scrittura a mano si legge male), altrimenti quella letta. */
+    private function birthDate(Fornitore $subject, ?string $read): ?string
+    {
+        $cf = $this->validTaxCode((string) $subject->cf);
+
+        if ($cf === null) {
+            return $read;
+        }
+
+        $month = strpos('ABCDEHLMPRST', $cf[8]);
+        $day = (int) substr($cf, 9, 2);
+        $day = $day > 40 ? $day - 40 : $day;
+        $year = 2000 + (int) substr($cf, 6, 2);
+        $year = $year > (int) now()->year - 16 ? $year - 100 : $year;
+
+        return $month === false || ! checkdate($month + 1, $day, $year) ? $read : sprintf('%04d-%02d-%02d', $year, $month + 1, $day);
     }
 
     /** Solo un codice fiscale completo (16 caratteri): quelli letti a mano o tagliati si scartano. */
