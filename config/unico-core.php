@@ -313,6 +313,8 @@ return [
                 'claude-haiku-5-5' => [0.10, 0.50],
                 'claude-sonnet-5-5' => [2.00, 10.00],
                 'claude-opus-5-5' => [4.00, 20.00],
+                'claude-sonnet-4-6' => [3.00, 15.00],
+                'claude-haiku-4-5' => [1.00, 5.00],
             ],
             'price_input' => env('UNICO_CORE_AI_PRICE_INPUT'),
             'price_output' => env('UNICO_CORE_AI_PRICE_OUTPUT'),

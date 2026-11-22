@@ -4,8 +4,8 @@ namespace Unico\Core\Documents;
 
 use Closure;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Unico\Core\Ai\AnthropicClient;
 use Unico\Core\Documents\Contracts\DocumentReader;
 use Unico\Core\Documents\Contracts\DocumentSegmenter;
 
@@ -434,10 +434,8 @@ TXT;
     /** @return array<string,mixed> */
     private function post(array $payload): array
     {
-        $response = Http::withHeaders([
-            'x-api-key' => $this->apiKey,
-            'anthropic-version' => '2023-06-01',
-        ])->timeout(120)->post('https://api.anthropic.com/v1/messages', $payload);
+        // Ogni chiamata finisce nel registro centrale dei consumi (ai_usages), anche se fallisce.
+        $response = AnthropicClient::post($this->apiKey, $payload, 'document-reader', 120);
 
         if ($response->failed()) {
             // Niente corpo della risposta: può riecheggiare dati personali.
