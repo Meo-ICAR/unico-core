@@ -23,7 +23,7 @@ class PdfTextExtractor
     {
         $c = (array) config('unico-core.documents.pdf_local', []);
 
-        return new self((int) ($c['min_chars'] ?? 200), (bool) ($c['ocr'] ?? true), (string) ($c['ocr_lang'] ?? 'ita+eng'), (int) ($c['ocr_pages'] ?? 6), (int) ($c['timeout'] ?? 90));
+        return new self((int) ($c['min_chars'] ?? 200), (bool) ($c['ocr'] ?? false), (string) ($c['ocr_lang'] ?? 'ita+eng'), (int) ($c['ocr_pages'] ?? 6), (int) ($c['timeout'] ?? 90));
     }
 
     /** @return array{text: string, method: string}|null metodo: markitdown, pdftotext o ocr */

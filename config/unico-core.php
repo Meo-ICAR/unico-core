@@ -115,14 +115,22 @@ return [
         'task_model' => env('UNICO_CORE_DOCUMENTS_TASK_MODEL'),
         'export_class' => env('UNICO_CORE_DOCUMENTS_EXPORT_CLASS'),
         // Conversione in Markdown dei documenti Office/HTML prima di mandarli all'AI.
-        // Lettura locale dei PDF prima dell'AI in visione: markitdown, pdftotext, OCR (tesseract).
+        // Lettura locale dei PDF prima dell'AI in visione: markitdown, pdftotext e, se attivato (ocr), tesseract. L'OCR è spento di default: costa tempo e la visione con il modello economico costa meno di un centesimo a documento ed è più precisa.
         'pdf_local' => [
             'enabled' => env('UNICO_CORE_PDF_LOCAL', true),
             'min_chars' => (int) env('UNICO_CORE_PDF_MIN_CHARS', 200),
-            'ocr' => env('UNICO_CORE_PDF_OCR', true),
+            'ocr' => env('UNICO_CORE_PDF_OCR', false),
             'ocr_lang' => env('UNICO_CORE_PDF_OCR_LANG', 'ita+eng'),
             'ocr_pages' => (int) env('UNICO_CORE_PDF_OCR_PAGES', 6),
             'timeout' => (int) env('UNICO_CORE_PDF_TIMEOUT', 90),
+            // Visione: lato lungo delle pagine (px), qualità JPEG e pagine da mandare per tipo [prime N, ultime M].
+            'vision_max_side' => (int) env('UNICO_CORE_PDF_VISION_MAX_SIDE', 1568),
+            'vision_quality' => (int) env('UNICO_CORE_PDF_VISION_QUALITY', 80),
+            'vision_pages' => [
+                'default' => [4, 0],
+                'contratto_agenzia' => [2, 1], 'dichiarazione_onorabilita' => [1, 0], 'casellario' => [3, 0], 'attestato_formazione' => [2, 0],
+                'titolo_studio' => [2, 0], 'visura_impresa' => [3, 0], 'enasarco' => [1, 0], 'certificato_residenza' => [1, 0], 'campagna_lead' => [2, 0],
+            ],
         ],
         'markitdown' => [
             'binary' => env('MARKITDOWN_BINARY', '/usr/local/bin/markitdown'),
@@ -308,6 +316,10 @@ return [
             'model' => env('UNICO_CORE_AI_MODEL', 'claude-sonnet-5-5'),
             // Modello più economico per il testo già estratto dai PDF (markitdown/pdftotext/OCR); la visione resta sul modello principale.
             'text_model' => env('UNICO_CORE_AI_TEXT_MODEL', 'claude-haiku-5-5'),
+            // Visione sulle pagine ridotte: prima questo modello economico, solo se non basta il modello principale.
+            'vision_model' => env('UNICO_CORE_AI_VISION_MODEL', 'claude-haiku-5-5'),
+            // Letture già fatte, per impronta del file: lo stesso file non si paga due volte.
+            'cache' => ['enabled' => env('UNICO_CORE_AI_CACHE', true), 'store' => env('UNICO_CORE_AI_CACHE_STORE'), 'ttl_days' => (int) env('UNICO_CORE_AI_CACHE_DAYS', 90)],
             // Prezzi in dollari per milione di token [input, output] per modello (token a prezzo base, fino a 100K di prompt).
             'prices' => [
                 'claude-haiku-5-5' => [0.10, 0.50],

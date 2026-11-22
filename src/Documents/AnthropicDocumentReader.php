@@ -216,7 +216,7 @@ TXT;
     /** @var Closure(array): array */
     private Closure $transport;
 
-    public function __construct(private string $apiKey, private string $model, ?Closure $transport = null, private ?string $textModel = null, private ?PdfTextExtractor $pdfText = null)
+    public function __construct(private string $apiKey, private string $model, ?Closure $transport = null, private ?string $textModel = null, private ?PdfTextExtractor $pdfText = null, private ?string $visionModel = null, private ?PdfPageRenderer $renderer = null)
     {
         $this->transport = $transport ?? fn (array $payload): array => $this->post($payload);
     }
@@ -252,24 +252,80 @@ TXT;
     {
         $this->calls = [];
 
-        // Prima il testo del PDF con strumenti locali (markitdown, pdftotext, OCR) e un modello economico; l'escalation alla visione
-        // sul modello principale scatta se non esce testo, la lettura non è leggibile o mancano i dati chiave.
+        // Una lettura già fatta dello stesso file non si paga due volte.
+        if (($hit = ReadCache::get($kind, $bytes)) !== null) {
+            return $hit + ['_source' => 'cache'];
+        }
+
+        $fields = $this->readTiers($kind, $mime, $bytes);
+
+        if ($fields !== null && $this->complete($kind, $fields)) {
+            ReadCache::put($kind, $bytes, array_diff_key($fields, ['_source' => 1]));
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Lettura a gradini, dal più economico: regole locali sui formati fissi, testo del PDF (markitdown, pdftotext, OCR) con il modello
+     * economico, pagine ridotte in visione con il modello economico e solo alla fine il modello principale. Ogni gradino passa al successivo
+     * se non esce nulla, la lettura non è leggibile o mancano i dati chiave.
+     *
+     * @return array<string,mixed>|null
+     */
+    private function readTiers(string $kind, string $mime, string $bytes): ?array
+    {
+        if ($mime !== 'application/pdf' || $this->pdfText === null) {
+            return $this->readWith($kind, $mime, $bytes);
+        }
+
+        $local = $this->pdfText->extract($bytes);
         // I profili con un campo sì/no (es. firma presente) vanno in visione: il testo del PDF non dice se c'è una firma. Quelli dei documenti dei produttori non ne hanno.
-        if ($mime === 'application/pdf' && $this->pdfText !== null && (self::PROFILES[$kind][2] ?? []) === [] && ($local = $this->pdfText->extract($bytes)) !== null) {
-            try {
-                $fields = $this->readWith($kind, 'text/plain', $bytes, $local['text'], $this->textModel ?: $this->model);
-            } catch (\Throwable) {
-                $fields = null;
-            }
+        $needsVision = (self::PROFILES[$kind][2] ?? []) !== [];
 
-            if ($this->complete($kind, $fields)) {
-                $fields['_source'] = $local['method'];
+        if ($local !== null && $local['method'] !== 'ocr') {
+            $rules = LocalDocumentParsers::parse($kind, $local['text']);
 
-                return $fields;
+            if ($rules !== null && $this->complete($kind, $rules)) {
+                return $rules + ['_source' => 'rules'];
             }
         }
 
-        return $this->readWith($kind, $mime, $bytes);
+        if ($local !== null && ! $needsVision) {
+            $fields = $this->attempt($kind, 'text/plain', $bytes, $local['text'], $this->textModel ?: $this->model);
+
+            if ($this->complete($kind, $fields)) {
+                return $fields + ['_source' => $local['method']];
+            }
+        }
+
+        // Visione: pagine ridotte, prima con il modello economico e solo se non basta con quello principale.
+        $images = $this->renderer?->render($bytes, $kind);
+
+        if ($images === null) {
+            return $this->readWith($kind, $mime, $bytes);
+        }
+
+        $cheap = $this->visionModel ?: $this->textModel ?: $this->model;
+        $fields = $this->attempt($kind, 'image/jpeg', $bytes, null, $cheap, $images);
+
+        if ($this->complete($kind, $fields) || $cheap === $this->model) {
+            return $fields === null ? null : $fields + ['_source' => 'vision'];
+        }
+
+        $fields = $this->attempt($kind, 'image/jpeg', $bytes, null, $this->model, $images);
+
+        return $fields === null ? null : $fields + ['_source' => 'vision'];
+    }
+
+    /** @param list<string>|null $images @return array<string,mixed>|null */
+    private function attempt(string $kind, string $mime, string $bytes, ?string $text, string $model, ?array $images = null): ?array
+    {
+        try {
+            return $this->readWith($kind, $mime, $bytes, $text, $model, $images);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** @param array<string,mixed>|null $fields */
@@ -288,7 +344,7 @@ TXT;
     }
 
     /** @return array<string,mixed>|null */
-    private function readWith(string $kind, string $mime, string $bytes, ?string $text = null, ?string $model = null): ?array
+    private function readWith(string $kind, string $mime, string $bytes, ?string $text = null, ?string $model = null, ?array $images = null): ?array
     {
         $fields = $this->ask(
             $kind === 'questionario_kyc' ? self::SYSTEM_KYC : (isset(self::PROFILES[$kind]) ? self::SYSTEM_PROFILE : self::SYSTEM_READ),
@@ -298,6 +354,7 @@ TXT;
             $kind === 'questionario_kyc' ? $this->kycSchema() : (isset(self::PROFILES[$kind]) ? $this->profileSchema($kind) : $this->readSchema()),
             $text,
             $model,
+            $images,
         );
 
         return is_array($fields) && array_key_exists('legible', $fields) ? $fields : null;
@@ -380,12 +437,19 @@ TXT;
     }
 
     /** @return array<string,mixed>|null */
-    private function ask(string $system, string $mime, string $bytes, string $prompt, array $schema, ?string $text = null, ?string $model = null): ?array
+    private function ask(string $system, string $mime, string $bytes, string $prompt, array $schema, ?string $text = null, ?string $model = null, ?array $images = null): ?array
     {
         $this->usage = null;
         $model ??= $this->model;
+        $blocks = [];
 
-        if ($text !== null) {
+        if ($images !== null) {
+            foreach ($images as $image) {
+                $blocks[] = ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => 'image/jpeg', 'data' => $image]];
+            }
+
+            $blocks[] = ['type' => 'text', 'text' => 'Pagine del documento, nell\'ordine ('.count($images).' immagini).'];
+        } elseif ($text !== null) {
             $block = ['type' => 'text', 'text' => "Testo estratto dal documento (PDF, lettura locale):\n\n".$text];
         } elseif (in_array($mime, self::MIME, true)) {
             $source = ['type' => 'base64', 'media_type' => $mime, 'data' => base64_encode($bytes)];
@@ -402,6 +466,8 @@ TXT;
             $block = ['type' => 'text', 'text' => "Contenuto del documento (convertito in Markdown):\n\n".$markdown];
         }
 
+        $blocks = $blocks === [] ? [$block] : $blocks;
+
         $response = ($this->transport)([
             'model' => $model,
             'max_tokens' => 4000,
@@ -409,7 +475,7 @@ TXT;
             'messages' => [[
                 'role' => 'user',
                 'content' => [
-                    $block,
+                    ...$blocks,
                     ['type' => 'text', 'text' => $prompt],
                 ],
             ]],
