@@ -25,6 +25,8 @@ return [
     */
 
     'connection' => env('UNICO_CORE_DB_CONNECTION', 'core'),
+    // Nome dell'app nel registro dei consumi AI (ai_usages); se manca vale APP_NAME.
+    'app_name' => env('UNICO_CORE_APP_NAME'),
     // Tabella dei comuni (nome, sigla provincia, codice catastale): quella di unicodb, cioè il database core.
     'comuni' => ['table' => env('UNICO_CORE_COMUNI_TABLE', 'comuni')],
 
