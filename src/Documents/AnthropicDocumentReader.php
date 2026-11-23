@@ -213,6 +213,9 @@ TXT;
     /** @var list<array{model: string, input_tokens: int, output_tokens: int}> chiamate dell'ultima lettura (la lettura a gradini ne può fare più d'una) */
     private array $calls = [];
 
+    /** Routine che sta chiamando, per il registro dei consumi (ai_usages). */
+    private string $sourceLabel = 'document-reader';
+
     /** @var Closure(array): array */
     private Closure $transport;
 
@@ -328,6 +331,97 @@ TXT;
         }
     }
 
+    /**
+     * Lettura con un prompt e uno schema propri (fatture, ricevute...), con gli stessi gradini economici di `read()`: cache per impronta del
+     * file, testo (quello già estratto dall'app, `$knownText`, o quello del PDF), pagine ridotte in visione con il modello economico e solo
+     * alla fine il modello principale. `$complete` dice se una lettura basta (default: un risultato non vuoto); `$source` è la routine nel
+     * registro dei consumi.
+     *
+     * @param  array<string,mixed>  $schema
+     * @return array<string,mixed>|null
+     */
+    public function extract(string $source, string $system, string $prompt, array $schema, string $mime, string $bytes, ?string $knownText = null, ?callable $complete = null, ?string $kind = null): ?array
+    {
+        return $this->runTiers($source, $system, $prompt, $schema, $mime, $bytes, $kind, $knownText, $complete ?? fn (?array $a): bool => is_array($a) && $a !== []);
+    }
+
+    /**
+     * @param  array<string,mixed>  $schema
+     * @param  callable(?array): bool  $complete
+     * @return array<string,mixed>|null
+     */
+    private function runTiers(string $source, string $system, string $prompt, array $schema, string $mime, string $bytes, ?string $kind, ?string $knownText, callable $complete): ?array
+    {
+        $this->calls = [];
+        $previous = $this->sourceLabel;
+        $this->sourceLabel = $source;
+
+        try {
+            $cacheKind = 'x:'.md5($system.$prompt.json_encode($schema));
+
+            if (($hit = ReadCache::get($cacheKind, $bytes)) !== null) {
+                return $hit;
+            }
+
+            $result = $this->tiers($system, $prompt, $schema, $mime, $bytes, $kind, $knownText, $complete);
+
+            if ($result !== null && $complete($result)) {
+                ReadCache::put($cacheKind, $bytes, $result);
+            }
+
+            return $result;
+        } finally {
+            $this->sourceLabel = $previous;
+        }
+    }
+
+    /** @param array<string,mixed> $schema @return array<string,mixed>|null */
+    private function tiers(string $system, string $prompt, array $schema, string $mime, string $bytes, ?string $kind, ?string $knownText, callable $complete): ?array
+    {
+        $cheap = $this->visionModel ?: $this->textModel ?: $this->model;
+        $try = function (?string $text, string $model, ?array $images = null, string $useMime = '') use ($system, $prompt, $schema, $mime, $bytes): ?array {
+            try {
+                return $this->ask($system, $useMime ?: $mime, $bytes, $prompt, $schema, $text, $model, $images);
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+
+        // 1. Testo: quello che l'app ha già estratto, o quello del PDF (markitdown, pdftotext).
+        $text = $knownText !== null && mb_strlen((string) preg_replace('/\s+/u', '', $knownText)) >= 200 ? $knownText : null;
+        $text ??= $mime === 'application/pdf' && $this->pdfText !== null ? (($local = $this->pdfText->extract($bytes)) !== null ? $local['text'] : null) : null;
+
+        if ($text !== null) {
+            $answer = $try($text, $this->textModel ?: $this->model);
+
+            if ($complete($answer)) {
+                return $answer;
+            }
+        }
+
+        // 2. Pagine ridotte in visione con il modello economico.
+        $images = $mime === 'application/pdf' ? $this->renderer?->render($bytes, $kind) : null;
+
+        if ($images !== null) {
+            $answer = $try(null, $cheap, $images, 'image/jpeg');
+
+            if ($complete($answer) || $cheap === $this->model) {
+                return $answer;
+            }
+
+            return $try(null, $this->model, $images, 'image/jpeg') ?? $answer;
+        }
+
+        // 3. Immagini e altri formati (Word, Excel...) come sono, prima con il modello economico e poi con quello principale.
+        $answer = $try($knownText !== null && $text === null ? $knownText : null, $cheap);
+
+        if ($complete($answer) || $cheap === $this->model) {
+            return $answer;
+        }
+
+        return $this->ask($system, $mime, $bytes, $prompt, $schema, null, $this->model) ?? $answer;
+    }
+
     /** @param array<string,mixed>|null $fields */
     private function complete(string $kind, ?array $fields): bool
     {
@@ -362,14 +456,12 @@ TXT;
 
     public function classify(Collection $candidates, string $mime, string $bytes): ?array
     {
-        $this->calls = [];
-
         $list = $candidates->map(fn ($t) => sprintf('- type_id %d: "%s" — %s', $t->id, $t->name, $t->ai_pattern ?: 'nessuna descrizione'))->implode("\n");
 
-        $answer = $this->ask(
+        // Il tipo si sceglie dal testo o dalle prime pagine ridotte con il modello economico; il modello principale solo se non si riconosce.
+        $answer = $this->runTiers(
+            'document-classifier',
             self::SYSTEM_CLASSIFY,
-            $mime,
-            $bytes,
             "Classifica il documento allegato tra questi candidati:\n{$list}",
             [
                 'type' => 'object',
@@ -381,6 +473,11 @@ TXT;
                 'required' => ['type_id', 'confidence', 'abstract'],
                 'additionalProperties' => false,
             ],
+            $mime,
+            $bytes,
+            'classifier',
+            null,
+            fn (?array $a): bool => is_array($a) && array_key_exists('confidence', $a) && ($a['type_id'] ?? null) !== null,
         );
 
         if (! is_array($answer) || ! array_key_exists('confidence', $answer)) {
@@ -511,7 +608,7 @@ TXT;
     private function post(array $payload): array
     {
         // Ogni chiamata finisce nel registro centrale dei consumi (ai_usages), anche se fallisce.
-        $response = AnthropicClient::post($this->apiKey, $payload, 'document-reader', 120);
+        $response = AnthropicClient::post($this->apiKey, $payload, $this->sourceLabel, 120);
 
         if ($response->failed()) {
             // Niente corpo della risposta: può riecheggiare dati personali.

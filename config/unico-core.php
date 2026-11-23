@@ -127,7 +127,7 @@ return [
             'vision_max_side' => (int) env('UNICO_CORE_PDF_VISION_MAX_SIDE', 1568),
             'vision_quality' => (int) env('UNICO_CORE_PDF_VISION_QUALITY', 80),
             'vision_pages' => [
-                'default' => [4, 0],
+                'default' => [4, 0], 'classifier' => [2, 0],
                 'contratto_agenzia' => [2, 1], 'dichiarazione_onorabilita' => [1, 0], 'casellario' => [3, 0], 'attestato_formazione' => [2, 0],
                 'titolo_studio' => [2, 0], 'visura_impresa' => [3, 0], 'enasarco' => [1, 0], 'certificato_residenza' => [1, 0], 'campagna_lead' => [2, 0],
             ],
