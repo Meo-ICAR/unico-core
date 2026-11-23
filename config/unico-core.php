@@ -322,6 +322,8 @@ return [
             'text_model' => env('UNICO_CORE_AI_TEXT_MODEL', 'claude-haiku-5-5'),
             // Visione sulle pagine ridotte: prima questo modello economico, solo se non basta il modello principale.
             'vision_model' => env('UNICO_CORE_AI_VISION_MODEL', 'claude-haiku-5-5'),
+            // Assistenti con ricerca nei manuali (RAG): rispondono a persone, quindi il modello di qualità più alta a prezzo ragionevole.
+            'rag_model' => env('UNICO_CORE_AI_RAG_MODEL', 'claude-opus-5-5'),
             // Letture già fatte, per impronta del file: lo stesso file non si paga due volte.
             'cache' => ['enabled' => env('UNICO_CORE_AI_CACHE', true), 'store' => env('UNICO_CORE_AI_CACHE_STORE'), 'ttl_days' => (int) env('UNICO_CORE_AI_CACHE_DAYS', 90)],
             // Prezzi in dollari per milione di token [input, output] per modello (token a prezzo base, fino a 100K di prompt).
@@ -329,6 +331,7 @@ return [
                 'claude-haiku-5-5' => [0.10, 0.50],
                 'claude-sonnet-5-5' => [2.00, 10.00],
                 'claude-opus-5-5' => [4.00, 20.00],
+                'claude-fable-5-2' => [8.00, 40.00],
                 'claude-sonnet-4-6' => [3.00, 15.00],
                 'claude-haiku-4-5' => [1.00, 5.00],
             ],
