@@ -101,6 +101,15 @@ class EmployeeType extends Model
             ->where(fn (Builder $active) => $active->whereNull('termination_date')->orWhereDate('termination_date', '>', now()));
     }
 
+    /** Produttori della rete (agenti, collaboratori, area manager) che ricoprono il ruolo (`employee_roles` di `fornitoris`), se attivi. */
+    public function fornitori(): Builder
+    {
+        return Fornitore::query()
+            ->whereJsonContains('employee_roles', $this->name)
+            ->where(fn (Builder $active) => $active->whereNull('is_active')->orWhere('is_active', true))
+            ->whereNull('dismissed_at');
+    }
+
     /** Esterni (client) che ricoprono il ruolo: solo per i ruoli esternalizzabili. */
     public function clients(): Builder
     {
