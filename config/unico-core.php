@@ -313,6 +313,8 @@ return [
         ],
         'ai' => [
             'api_key' => env('ANTHROPIC_API_KEY'),
+            // Solo per le chiavi utente non legate a un workspace (sk-ant-usr-...): ID dell'area di lavoro, inviato come anthropic-workspace-id.
+            'workspace_id' => env('ANTHROPIC_WORKSPACE_ID'),
             'model' => env('UNICO_CORE_AI_MODEL', 'claude-sonnet-5-5'),
             // Modello più economico per il testo già estratto dai PDF (markitdown/pdftotext/OCR); la visione resta sul modello principale.
             'text_model' => env('UNICO_CORE_AI_TEXT_MODEL', 'claude-haiku-5-5'),

@@ -18,7 +18,7 @@ class AnthropicClient
         $started = microtime(true);
 
         try {
-            $response = Http::withHeaders(['x-api-key' => $apiKey, 'anthropic-version' => '2023-06-01'])
+            $response = Http::withHeaders(self::headers($apiKey))
                 ->timeout($timeout)->post('https://api.anthropic.com/v1/messages', $payload);
         } catch (Throwable $e) {
             AiUsageRecorder::record($source, $payload['model'] ?? null, [], 'error', null, self::ms($started), $subject);
@@ -44,6 +44,23 @@ class AnthropicClient
         );
 
         return $response;
+    }
+
+    /**
+     * Intestazioni dell'API. Una chiave utente non legata a un'area di lavoro (workspace) richiede anche `anthropic-workspace-id`:
+     * si imposta con ANTHROPIC_WORKSPACE_ID (`unico-core.documents.ai.workspace_id`).
+     *
+     * @return array<string, string>
+     */
+    public static function headers(string $apiKey): array
+    {
+        $headers = ['x-api-key' => $apiKey, 'anthropic-version' => '2023-06-01'];
+
+        if (filled($workspace = config('unico-core.documents.ai.workspace_id'))) {
+            $headers['anthropic-workspace-id'] = (string) $workspace;
+        }
+
+        return $headers;
     }
 
     private static function ms(float $started): int

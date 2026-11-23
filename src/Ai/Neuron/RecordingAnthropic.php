@@ -26,6 +26,11 @@ class RecordingAnthropic extends Anthropic
         protected string $usageSource = 'neuron',
     ) {
         parent::__construct($key, $model, $version, $max_tokens, $parameters, $httpClient);
+
+        // Chiave utente senza workspace: serve anche l'intestazione con l'ID dell'area di lavoro (ANTHROPIC_WORKSPACE_ID).
+        if (filled($workspace = config('unico-core.documents.ai.workspace_id'))) {
+            $this->httpClient = $this->httpClient->withHeaders(['anthropic-workspace-id' => (string) $workspace]);
+        }
     }
 
     public function chat(Message ...$messages): Message
