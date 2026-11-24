@@ -116,6 +116,9 @@ class UnicoCoreServiceProvider extends ServiceProvider
     {
         ReadOnlyActions::register();
 
+        // Invio email sospeso: ogni messaggio in uscita (anche con mailer a runtime) viene annullato.
+        Event::listen(\Illuminate\Mail\Events\MessageSending::class, fn () => config('unico-core.mail.sending_disabled') ? false : null);
+
         $this->registerDocumentsDisk();
 
         Relation::morphMap(MorphMap::all(), merge: true);

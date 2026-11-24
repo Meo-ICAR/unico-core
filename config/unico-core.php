@@ -181,6 +181,8 @@ return [
 
     'mail' => [
         'queue' => env('UNICO_CORE_MAIL_QUEUE', 'mail'),
+        // Interruttore generale: con true nessun messaggio esce dall'app (listener su MessageSending) e gli invii applicativi si sospendono.
+        'sending_disabled' => (bool) env('UNICO_CORE_MAIL_DISABLED', false),
         'limit' => 50,
         'overlap_days' => 2,
         'initial_days' => 30,
