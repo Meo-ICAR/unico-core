@@ -88,4 +88,10 @@ class MailAccount extends Model
             && filled($this->smtp_host)
             && filled($this->smtp_password);
     }
+
+    /** Casella Microsoft 365 collegata con OAuth2: invia con SMTP XOAUTH2 (serve il permesso SMTP.Send). */
+    public function canSendWithOAuth(): bool
+    {
+        return $this->auth_type === 'oauth2' && $this->provider === 'microsoft' && filled($this->refresh_token);
+    }
 }
