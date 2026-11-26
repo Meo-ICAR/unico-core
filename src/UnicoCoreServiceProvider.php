@@ -176,6 +176,9 @@ class UnicoCoreServiceProvider extends ServiceProvider
             'root' => config('unico-core.documents_root') ?? storage_path('app/private/documents'),
             'serve' => false,
             'visibility' => 'private',
+            // Il gruppo del web server deve poter leggere ciò che crea un comando o un worker lanciato da un altro utente (e viceversa):
+            // con i permessi predefiniti (0600/0700) i file scritti da un utente restano illeggibili all'altro, a prescindere dall'umask.
+            'permissions' => ['file' => ['public' => 0664, 'private' => 0660], 'dir' => ['public' => 02775, 'private' => 02770]],
             'throw' => false,
             'report' => false,
         ]]);
