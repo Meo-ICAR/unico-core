@@ -48,8 +48,48 @@ class ModelsSmokeTest extends TestCase
         );
         $modelTables = array_map(fn ($c) => (new $c)->getTable(), $this->models());
 
-        $this->assertSame([], array_values(array_diff($tables, $modelTables)));
+        $this->assertSame([], array_values(array_diff($tables, $modelTables, self::TABLES_WITHOUT_CORE_MODEL)));
     }
+
+    /**
+     * Tabelle che il database di prova contiene ma che non hanno un modello nel core: tecniche di Laravel,
+     * di proprietà di una sola app (che ha il proprio modello) o legacy. Una tabella nuova e condivisa
+     * deve avere un modello qui, oppure va aggiunta a questo elenco con una ragione.
+     *
+     * @var array<int, string>
+     */
+    private const TABLES_WITHOUT_CORE_MODEL = [
+        // Tecniche di Laravel
+        'cache', 'cache_locks', 'sessions', 'jobs', 'job_batches', 'failed_jobs', 'notifications',
+        'password_reset_tokens', 'personal_access_tokens',
+        // unicobpm
+        'processes', 'process_instances', 'process_tasks', 'process_task_items', 'process_task_item_answers',
+        'process_task_executions', 'process_task_raci', 'process_triggers', 'process_postponements',
+        'process_email_replies', 'external_events', 'outbound_calls', 'webhook_endpoints',
+        // unicocoge
+        'proformas', 'provvigioni', 'fatturas', 'invoices', 'invoiceins', 'sales_invoices', 'purchase_invoices',
+        'prima_nota_configs', 'prima_nota_entries', 'coges', 'compensos', 'enasarcos', 'firrs',
+        'listini_provvigionali', 'listini_provvigionali_voci', 'fornitori_listini_provvigionali',
+        'vcoge', 'venasarcotot', 'venasarcotrimestre',
+        // unicofinance: preventivi, flussi, checklist, KYC, pratiche
+        'quote_band_bounds', 'quote_contract_types', 'quote_durations', 'quote_employment_map',
+        'quote_employment_types', 'quote_simulations', 'financing_quotes', 'loan_requests',
+        'flows', 'flow_checks', 'flow_node_jumps', 'flow_node_options', 'flow_nodes',
+        'checklists', 'checklist_answers', 'checklist_items', 'checklist_submissions',
+        'kyc_beneficial_owners', 'kyc_questionnaires', 'conversations', 'conversation_messages',
+        'ai_action_drafts', 'client_pratiches', 'finanziamento_documents', 'task_document_types',
+        'requisito_tipo_finanziamento', 'pratica_document_requests', 'pratica_documents', 'pratica_fields',
+        'pratica_leads', 'pratica_requisiti', 'pratica_requisiti_operativi',
+        // unicooam
+        'oam_archivi', 'oam_archivio_righe',
+        // backups3
+        'backupdb', 'backupdb_files', 'backupdb_restores', 'backupenv', 'backupenv_files', 'backupenv_restores',
+        // API e agenti
+        'agent_api_clients', 'api_clients', 'api_calls', 'api_logs',
+        // legacy e di servizio
+        '_etl_id_map', 'tmpfornitoriemail', 'pratiches_statos', 'provvigioni_statos', 'tipo_prodottos',
+        'energy_suppliers', 'products', 'company_products', 'attachments',
+    ];
 
     public function test_every_model_reads_from_the_core_connection(): void
     {
