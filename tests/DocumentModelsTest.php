@@ -78,7 +78,7 @@ class DocumentModelsTest extends TestCase
 
         $plain = $this->type(['duration' => 1, 'duration_unit' => 'months']);
         $this->assertSame('2026-02-15', $plain->durationCalculate('2026-01-15')->toDateString());
-        $this->assertSame('2026-02-28', $plain->durationCalculate('2026-01-15', forceEndMonth: true)->toDateString());
+        $this->assertSame('2026-02-28', $plain->durationCalculate('2026-01-15', forceRounding: true)->toDateString());
     }
 
     public function test_duration_is_null_when_not_applicable(): void

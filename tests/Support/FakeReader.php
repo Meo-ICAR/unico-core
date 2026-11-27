@@ -45,6 +45,11 @@ class FakeReader implements DocumentReader
         return $this->classification;
     }
 
+    public function extract(string $source, string $system, string $prompt, array $schema, string $mime, string $bytes, ?string $knownText = null, ?callable $complete = null, ?string $kind = null): ?array
+    {
+        return $this->read($kind ?? $source, $mime, $bytes);
+    }
+
     public function lastUsage(): ?array
     {
         return $this->usage;

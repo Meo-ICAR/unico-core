@@ -162,7 +162,7 @@ class PracticeClientDocumentsTest extends TestCase
         $this->assertFalse($documento->awaitsApproval());
 
         $nuovo = $documento->renew();
-        $this->assertSame($nuovo->id, $documento->refresh()->renewed_by);
+        $this->assertSame($nuovo->id, $documento->refresh()->renewed_by_id);
         $this->assertSame($nuovo->id, $documento->replaced_by_id);
     }
 }

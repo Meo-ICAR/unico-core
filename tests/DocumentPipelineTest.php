@@ -524,7 +524,9 @@ class DocumentPipelineTest extends TestCase
         $fields = $reader->read('identita', 'application/pdf', 'PDFDATA');
 
         $this->assertSame('Rossi', $fields['surname']);
-        $this->assertSame(['model' => 'modello-x', 'input_tokens' => 1500, 'output_tokens' => 120], $reader->lastUsage());
+        $usage = $reader->lastUsage();
+        $this->assertSame(['model' => 'modello-x', 'input_tokens' => 1500, 'output_tokens' => 120], array_intersect_key($usage, array_flip(['model', 'input_tokens', 'output_tokens'])));
+        $this->assertCount(1, $usage['calls']);
         $this->assertSame('modello-x', $sent[0]['model']);
         $content = $sent[0]['messages'][0]['content'];
         $this->assertSame('document', $content[0]['type']);

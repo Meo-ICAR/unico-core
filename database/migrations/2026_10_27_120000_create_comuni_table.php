@@ -28,12 +28,13 @@ return new class extends Migration
         }
 
         $schema->create('comuni', function (Blueprint $table) {
-            $table->id();
+            $table->id()->comment('ID intero autoincrementante');
             $table->string('name', 150)->comment('Nome del comune, come scritto dall\'ISTAT (senza provincia)');
             $table->char('province', 2)->comment('Sigla della provincia (RC, MI, ...)');
             $table->char('cadastral_code', 4)->unique()->comment('Codice catastale (Belfiore), lo stesso del codice fiscale');
             $table->index('name');
             $table->index(['name', 'province']);
+            $table->comment('Comuni italiani (fonte ISTAT) con provincia e codice catastale');
         });
     }
 
