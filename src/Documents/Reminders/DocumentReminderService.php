@@ -417,6 +417,12 @@ class DocumentReminderService
 
     public function shouldRemind(Document $document, bool $onlyDueToday = true): bool
     {
+        // Un documento presente ma non ancora caricato nel repository (senza URL) resta nello scadenziario ma non si sollecita:
+        // i documenti richiesti, respinti o con anomalia (da consegnare o correggere) si sollecitano comunque.
+        if (blank($document->document_url) && ! in_array($document->status, [DocumentStatus::PENDING, DocumentStatus::REJECTED, DocumentStatus::ANOMALY, DocumentStatus::SUPPLEMENTARY], true)) {
+            return false;
+        }
+
         // Documenti assenti o con anomalia (senza scadenza): sollecito ripetuto finché non sono a posto.
         if ($document->expires_at === null) {
             return ! $onlyDueToday

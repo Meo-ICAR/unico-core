@@ -86,6 +86,7 @@ class RemindersTest extends TestCase
             'documentable_id' => $owner->id,
             'document_type_id' => ($type ?? $this->type())->id,
             'name' => 'Doc '.uniqid(),
+            'document_url' => 'https://repository.test/doc.pdf',
             'is_monitored' => true,
             'expires_at' => Carbon::now()->addDays(7)->toDateString(),
         ]);
@@ -251,6 +252,19 @@ class RemindersTest extends TestCase
 
         Carbon::setTestNow('2026-10-18 09:00:00');
         $this->assertSame(1, $this->service->sendReminders()['sent']);
+    }
+
+    public function test_a_document_not_yet_uploaded_stays_in_the_schedule_but_is_not_reminded(): void
+    {
+        $this->template();
+        $doc = $this->doc($this->employee(), null, ['document_url' => null]);
+
+        $this->assertContains($doc->id, $this->ids(), 'senza URL resta nello scadenziario');
+        $this->assertFalse($this->service->shouldRemind($doc));
+        $this->assertSame(0, $this->service->sendReminders()['sent']);
+
+        $missing = $this->doc($this->employee(), null, ['document_url' => null, 'expires_at' => null, 'is_monitored' => false, 'status' => DocumentStatus::PENDING]);
+        $this->assertTrue($this->service->shouldRemind($missing), 'un documento richiesto si sollecita anche senza URL');
     }
 
     public function test_without_a_template_nothing_is_sent(): void
