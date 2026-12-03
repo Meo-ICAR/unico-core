@@ -258,9 +258,9 @@ class DocumentsRelationManager extends RelationManager
                 $link->client?->getKey() => trim(($link->client?->first_name ?? '').' '.($link->client?->name ?? '')).($link->role ? ' · '.$link->role : ''),
                 $link->client?->employer?->getKey() => ($link->client?->employer?->name).' · datore di lavoro',
             ], fn ($nome, $id) => filled($id) && filled($nome), ARRAY_FILTER_USE_BOTH))->all(),
-            'fornitore' => $pratica->fornitori === null ? [] : [$pratica->fornitori->getKey() => (string) $pratica->fornitori->name],
-            'employee' => $pratica->employee === null ? [] : [$pratica->employee->getKey() => (string) $pratica->employee->name],
-            'cliente' => $pratica->clienti === null ? [] : [$pratica->clienti->getKey() => (string) $pratica->clienti->name],
+            'fornitore' => $pratica->fornitori === null ? [] : [$pratica->fornitori->getKey() => self::nominativo($pratica->fornitori)],
+            'employee' => $pratica->employee === null ? [] : [$pratica->employee->getKey() => self::nominativo($pratica->employee)],
+            'cliente' => $pratica->clienti === null ? [] : [$pratica->clienti->getKey() => self::nominativo($pratica->clienti)],
             default => [],
         };
     }
@@ -274,14 +274,56 @@ class DocumentsRelationManager extends RelationManager
             return [];
         }
 
-        return $classe::query()->where('name', 'like', '%'.$ricerca.'%')->orderBy('name')->limit(50)->pluck('name', (new $classe)->getKeyName())->all();
+        $colonne = self::colonneNominativo(new $classe);
+
+        if ($colonne === []) {
+            return [];
+        }
+
+        return $classe::query()
+            ->where(function (Builder $query) use ($colonne, $ricerca): void {
+                foreach ($colonne as $colonna) {
+                    $query->orWhere($colonna, 'like', '%'.$ricerca.'%');
+                }
+            })
+            ->orderBy($colonne[0])
+            ->limit(50)
+            ->get()
+            ->mapWithKeys(fn (Model $modello): array => [$modello->getKey() => self::nominativo($modello)])
+            ->all();
+    }
+
+    /**
+     * Nominativo di chi e' responsabile: `name`, altrimenti `nome` (i produttori) o nome e cognome.
+     */
+    private static function nominativo(Model $modello): string
+    {
+        foreach (['name', 'nome'] as $colonna) {
+            if (filled($modello->getAttribute($colonna))) {
+                return (string) $modello->getAttribute($colonna);
+            }
+        }
+
+        return trim($modello->getAttribute('first_name').' '.$modello->getAttribute('last_name'));
+    }
+
+    /**
+     * @return list<string> colonne di nominativo presenti nella tabella del modello (`name`, `nome`)
+     */
+    private static function colonneNominativo(Model $modello): array
+    {
+        $schema = \Illuminate\Support\Facades\Schema::connection($modello->getConnectionName());
+
+        return array_values(array_filter(['name', 'nome'], fn (string $colonna): bool => $schema->hasColumn($modello->getTable(), $colonna)));
     }
 
     private function nomeResponsabile(?string $tipo, mixed $id): ?string
     {
         $classe = filled($tipo) ? Relation::getMorphedModel($tipo) : null;
 
-        return $classe === null || blank($id) ? null : $classe::query()->whereKey($id)->value('name');
+        $modello = $classe === null || blank($id) ? null : $classe::query()->find($id);
+
+        return $modello === null ? null : self::nominativo($modello);
     }
 
     private function etichettaResponsabile(Document $document): ?string
