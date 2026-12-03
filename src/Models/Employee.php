@@ -23,6 +23,8 @@ class Employee extends Model
             'is_active' => 'boolean',
             'oam_at' => 'date',
             'oam_dismissed_at' => 'date',
+            'ivass_at' => 'date',
+            'ivass_dismissed_at' => 'date',
             'hiring_date' => 'date',
             'termination_date' => 'date',
             'employee_roles' => 'array',
