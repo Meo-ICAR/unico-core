@@ -13,6 +13,9 @@ class Company extends Model
 {
     use SoftDeletes, UsesCoreConnection;
 
+    /** docnumber del Document con firma e timbro del titolare, apposti sotto le nomine. */
+    public const SIGNATURE_DOCNUMBER = 'FIRMA_TIMBRO';
+
     protected $table = 'companies';
 
     protected $guarded = ['id'];
@@ -57,6 +60,25 @@ class Company extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(Document::class);
+    }
+
+    /** Document (con media) che rappresenta firma e timbro del titolare. */
+    public function signatureDocument(): ?Document
+    {
+        return $this->documents()->where('docnumber', self::SIGNATURE_DOCNUMBER)->latest('id')->first();
+    }
+
+    /** Firma e timbro come data URI, per i PDF (Dompdf non legge i dischi privati). */
+    public function signatureStampDataUri(): ?string
+    {
+        $media = $this->signatureDocument()?->getFirstMedia(Document::COLLECTION);
+        $path = $media?->getPath();
+
+        if (! $path || ! is_file($path)) {
+            return null;
+        }
+
+        return 'data:'.$media->mime_type.';base64,'.base64_encode((string) file_get_contents($path));
     }
 
     /** Archivio file documenti: `local`, `google_drive` o `sharepoint`. */
